@@ -89,7 +89,7 @@ namespace net.vieapps.Services.Indexes
 			// process
 			var stopwatch = Stopwatch.StartNew();
 			this.Statistics.RpcEntered();
-			await this.WriteLogsAsync(requestInfo, $"Begin request ({requestInfo.Verb} {requestInfo.GetURI()})").ConfigureAwait(false);
+			this.WriteServiceLog(requestInfo, $"Begin request ({requestInfo.Verb} {requestInfo.GetURI()})");
 			using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, this.CancellationToken);
 			try
 			{
@@ -127,9 +127,9 @@ namespace net.vieapps.Services.Indexes
 						throw new InvalidRequestException($"The request is invalid [({requestInfo.Verb}): {requestInfo.GetURI()}]");
 				}
 				stopwatch.Stop();
-				await this.WriteLogsAsync(requestInfo, $"Success response - Execution times: {stopwatch.GetElapsedTimes()}").ConfigureAwait(false);
+				this.WriteServiceLog(requestInfo, $"Success response - Execution times: {stopwatch.GetElapsedTimes()}");
 				if (this.IsDebugResultsEnabled)
-					await this.WriteLogsAsync(requestInfo, $"- Request: {requestInfo.ToString(this.JsonFormat)}" + "\r\n" + $"- Response: {json?.ToString(this.JsonFormat)}").ConfigureAwait(false);
+					this.WriteServiceLog(requestInfo, $"- Request: {requestInfo.ToString(this.JsonFormat)}" + "\r\n" + $"- Response: {json?.AsString(this.JsonFormat)}");
 				return json;
 			}
 			catch (Exception ex)
@@ -194,11 +194,9 @@ namespace net.vieapps.Services.Indexes
 					json[stockIndex.Get<string>("name")] = info;
 				});
 
-			await Task.WhenAll
-			(
-				this.IsDebugResultsEnabled ? this.WriteLogsAsync(requestInfo.CorrelationID, $"Stock indexes => {json}") : Task.CompletedTask,
-				this.Cache.SetAsync("StockIndexes", json.ToString(Newtonsoft.Json.Formatting.None), DateTime.Now.Hour > 7 && DateTime.Now.Hour < 17 ? 7 : 60, cancellationToken)
-			).ConfigureAwait(false);
+			if (this.IsDebugResultsEnabled)
+				this.WriteServiceLog(requestInfo.CorrelationID, $"Stock indexes => {json}");
+			await this.Cache.SetAsync("StockIndexes", json.ToString(Newtonsoft.Json.Formatting.None), DateTime.Now.Hour > 7 && DateTime.Now.Hour < 17 ? 7 : 60, cancellationToken).ConfigureAwait(false);
 			return json;
 		}
 
@@ -244,7 +242,7 @@ namespace net.vieapps.Services.Indexes
 				using var jsonResponse = await new Uri("https://finance.vietstock.vn/company/tradinginfo").SendHttpRequestAsync("POST", headers, body, 90, cancellationToken).ConfigureAwait(false);
 				var results = await jsonResponse.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 				if (this.IsDebugResultsEnabled)
-					await this.WriteLogsAsync(requestInfo.CorrelationID, $"{stockCode} => {results}").ConfigureAwait(false);
+					this.WriteServiceLog(requestInfo.CorrelationID, $"{stockCode} => {results}");
 				stockInfo = results?.ToJson() as JObject ?? throw new InformationNotFoundException($"Stock code ({stockCode}) is not found");
 			}
 			catch (Exception ex)
